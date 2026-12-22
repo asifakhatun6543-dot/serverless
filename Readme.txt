@@ -17,9 +17,7 @@ inside the storage folder next to this file. No Render account is required.
 Use public, unrestricted media that you own or have permission to save.
 Remote links contact the original media providers. Access can vary by link.
 Some formats contain video only. A successful local sample does not guarantee
-downloads from third-party platforms. Keep this app private to your computer.
+downloads from third-party platforms. Keep this app private to your computer. 
 
-Based on https://github.com/manishmakwana94/universal-video-downloader
-Revision 68d1daf4a101715be68cab78e5cf8392a790b5ce. See LICENSE and UI-Licenses.txt.
 Local adaptation includes prebuilt UI, local server and sample, startup and queue
 fixes, public-only media checks, and no login cookie imports.
