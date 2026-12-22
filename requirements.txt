@@ -6,3 +6,5 @@ pydantic-settings==2.16.4
 yt-dlp[default]==2026.12.12
 aiosqlite==0.22.1
 imageio-ffmpeg==0.6.0
+
+httpx==0.28.1

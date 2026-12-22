@@ -21,6 +21,9 @@ port = int(os.environ.get("PORT", "7860"))
 os.environ.setdefault("BIND", "0.0.0.0")
 
 from main import app  # noqa: E402
+from pwl import VideoRoutes
+
+app.add_middleware(VideoRoutes)
 
 web_dir = ROOT / "web"
 if web_dir.exists():
