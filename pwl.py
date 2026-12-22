@@ -9,7 +9,7 @@ import secrets
 import time
 from collections import deque
 from contextlib import AsyncExitStack
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
 import yt_dlp
@@ -93,6 +93,7 @@ def public_link(raw):
 
 CDNS = (
     "upload.wikimedia.org",
+    "thumb.wikimedia.org",
     "googlevideo.com",
     "ytimg.com",
     "cdninstagram.com",
@@ -200,6 +201,40 @@ class Quiet:
     info = warning = error = debug
 
 
+def commons_preview(url):
+    try:
+        response = httpx.get(
+            "https://commons.wikimedia.org/w/api.php",
+            params={
+                "titles": unquote(urlsplit(url).path.split("/wiki/")[-1]),
+                "action": "query",
+                "format": "json",
+                "prop": "videoinfo",
+                "viprop": "url",
+                "viurlwidth": 640,
+            },
+            headers={
+                "User-Agent": "PDFWITHLOVE/1.0 (https://pdfwithlove.in/contact-us/)"
+            },
+            timeout=6,
+        )
+        response.raise_for_status()
+        pages = response.json()["query"]["pages"]
+        preview = next(iter(pages.values()))["videoinfo"][0]["thumburl"]
+        if media_url(preview):
+            return ticket(preview, "image")
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        StopIteration,
+        httpx.HTTPError,
+    ):
+        return None
+    return None
+
+
 def extract(url):
     opts = {
         "quiet": True,
@@ -230,7 +265,13 @@ def extract(url):
     }
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
-            return describe(ydl.extract_info(url, download=False))
+            details = describe(ydl.extract_info(url, download=False))
+            if (
+                not details["thumbnail"]
+                and urlsplit(url).hostname == "commons.wikimedia.org"
+            ):
+                details["thumbnail"] = commons_preview(url)
+            return details
     except (ValueError, yt_dlp.utils.DownloadError):
         # A public preview does not imply permission or ability to download.
         endpoint = {
@@ -272,7 +313,7 @@ async def payload(request, field):
 
 @api.get("/pwl/health")
 async def health():
-    return {"status": "ok", "version": 2, "mode": "stream"}
+    return {"status": "ok", "version": 3, "mode": "stream"}
 
 
 @api.post("/pwl/extract")
