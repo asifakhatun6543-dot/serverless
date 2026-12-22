@@ -125,3 +125,20 @@ with patch.object(
 print(
     "PASS CORS isolation, desktop UI, extract, tickets, restricted sources, stream + cleanup"
 )
+
+with (
+    patch.object(pwl.yt_dlp.YoutubeDL, "extract_info", side_effect=ValueError()),
+    patch.object(
+        pwl.httpx,
+        "get",
+        return_value=httpx.Response(
+            200,
+            request=httpx.Request("GET", "https://www.youtube.com/oembed"),
+            json={"title": "Test", "thumbnail_url": "https://i.ytimg.com/cover.jpg"},
+        ),
+    ),
+):
+    data = client.post(url, json={"url": post}, headers=headers).json()
+    assert (
+        data["notice"] == "preview_only" and data["formats"] == [] and data["thumbnail"]
+    )

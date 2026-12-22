@@ -76,6 +76,10 @@ def public_link(raw):
             return "https://www.facebook.com/" + path
         if path == "watch" and re.fullmatch(r"[0-9]+", query.get("v", [""])[0]):
             return "https://www.facebook.com/watch/?v=" + query["v"][0]
+    if host == "commons.wikimedia.org" and re.fullmatch(
+        r"wiki/File:[a-zA-Z0-9_.,()%~-]+\.(?:webm|mp4)", path
+    ):
+        return "https://commons.wikimedia.org/" + path
     if host == "vimeo.com" and re.fullmatch("[0-9]+", path):
         return "https://vimeo.com/" + path
     if host == "tiktok.com" and re.fullmatch(r"@[\w.]+/video/[0-9]+", path, re.ASCII):
@@ -88,6 +92,7 @@ def public_link(raw):
 
 
 CDNS = (
+    "upload.wikimedia.org",
     "googlevideo.com",
     "ytimg.com",
     "cdninstagram.com",
@@ -208,6 +213,7 @@ def extract(url):
         "playlistend": 1,
         "ignoreconfig": True,
         "allowed_extractors": [
+            "wikimedia.org",
             "youtube",
             "instagram",
             "facebook",
@@ -222,8 +228,30 @@ def extract(url):
         "js_runtimes": {"node": {}},
         "proxy": "",
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        return describe(ydl.extract_info(url, download=False))
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return describe(ydl.extract_info(url, download=False))
+    except (ValueError, yt_dlp.utils.DownloadError):
+        # A public preview does not imply permission or ability to download.
+        endpoint = {
+            "www.youtube.com": "https://www.youtube.com/oembed",
+            "vimeo.com": "https://vimeo.com/api/oembed.json",
+        }.get(urlsplit(url).hostname)
+        if not endpoint:
+            raise
+        response = httpx.get(endpoint, params={"url": url, "format": "json"}, timeout=8)
+        response.raise_for_status()
+        data = response.json()
+        image = data.get("thumbnail_url")
+        if not data.get("title"):
+            raise ValueError()
+        return {
+            "title": str(data["title"])[:200],
+            "duration": data.get("duration"),
+            "thumbnail": ticket(image, "image") if media_url(image) else None,
+            "formats": [],
+            "notice": "preview_only",
+        }
 
 
 def error(code, status):
@@ -244,7 +272,7 @@ async def payload(request, field):
 
 @api.get("/pwl/health")
 async def health():
-    return {"status": "ok", "version": 1, "mode": "stream"}
+    return {"status": "ok", "version": 2, "mode": "stream"}
 
 
 @api.post("/pwl/extract")
@@ -292,7 +320,14 @@ async def relay(request: Request):
             httpx.AsyncClient(timeout=25, trust_env=False)
         )
         source = await stack.enter_async_context(
-            client.stream("GET", url, headers={"Accept-Encoding": "identity"})
+            client.stream(
+                "GET",
+                url,
+                headers={
+                    "Accept-Encoding": "identity",
+                    "User-Agent": "PDFWITHLOVE/1.0 (https://pdfwithlove.in/contact-us/)",
+                },
+            )
         )
         mime = source.headers.get("content-type", "").split(";")[0].lower()
         allowed = (
